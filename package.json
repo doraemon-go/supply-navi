@@ -1,0 +1,1 @@
+{"name":"supply-navi","private":true,"type":"module","scripts":{"dev":"python3 scripts/preview.py","build":"python3 scripts/build.py","test":"node tests/logic.mjs && python3 -m unittest discover -s tests"}}

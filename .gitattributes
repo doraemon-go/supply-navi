@@ -1,0 +1,5 @@
+*.xlsx binary
+*.zip binary
+*.js text eol=lf
+*.py text eol=lf
+*.cmd text eol=crlf
