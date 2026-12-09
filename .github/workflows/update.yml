@@ -1,6 +1,9 @@
 name: Update public supply data and deploy Pages
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['web/**', 'scripts/**', '.github/workflows/**']
   schedule:
     - cron: '20 10 * * *'
 permissions:
