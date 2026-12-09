@@ -1,4 +1,4 @@
-// Public manufacturer information, reviewed 2026-12-01.
+// Public manufacturer information, reviewed 2026-12-09.
 window.supplyNotices = {
  "2129004M2065": {
   "url": "https://med.nipro.co.jp/servlet/servlet.FileDownload?file=00PJ200000ASs9KMAT#page=1",
@@ -323,7 +323,9 @@ window.supplyNotices = {
  "2190009A1048": {
   "url": "https://www.torii.co.jp/iyakuDB/data/notice/kay_2611_2.pdf",
   "label": "鳥居薬品の案内文書（PDF）",
-  "reviewPending": true
+  "summary": "2026年1月に販売中止を案内済みでしたが、経過措置期間の満了が未定（延長）となり、製造再開の目途も立たないため、2026年11月26日から出荷停止（再開未定）。対象は5g×84包（3包×28）、在庫消尽は2026年11月。代替品として、ポリスチレンスルホン酸Ca経口ゼリー20%分包25g「三和」、カリメート散・経口液20%（興和）を挙げています（有効成分・用法用量はケイキサレートと異なります）。",
+  "brief": "2026年11月26日から出荷停止、再開未定。代替はCa経口ゼリー「三和」・カリメート散/経口液。",
+  "documentMonth": "2026年11月"
  },
  "3179506F1023": {
   "url": "https://www.alfresa-pharma.co.jp/news/pdflink/NEWS_ID/1786/#page=1",
@@ -460,8 +462,10 @@ window.supplyNotices = {
  },
  "2492415G6025": {
   "url": "https://www.novonordisk.co.jp/products/supply/storage-of-emergency.html",
-  "label": "メーカーの参考ページ",
-  "summary": "該当する個別案内の内容は未確認です。"
+  "label": "ノボ ノルディスクの供給状況ページ",
+  "summary": "出荷停止のお知らせ第4報。インスリン アスパルトBS注ソロスターNR「サノフィ」を代替薬一覧から外し、代替薬をノボラピッド注フレックスペンとノボラピッド注ペンフィルの2品に更新。すべての患者を代替薬へ変更するよう依頼しています。",
+  "brief": "出荷停止継続。代替はノボラピッド注フレックスペン・ペンフィル（BS注ソロスターNRは代替一覧から削除）。",
+  "documentMonth": "2024年8月"
  },
  "2492420G1024": {
   "url": "https://medical.lilly.com/jp/answers/232904",
