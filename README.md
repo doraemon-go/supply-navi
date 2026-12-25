@@ -77,7 +77,7 @@
 1. GitHubに自分の公開リポジトリを作り、ZIP内のファイルを構造を保って登録します。.github/workflows/update.yml と web/data/ も含めます。
 2. Settings → Pages → Build and deploymentのSourceに「GitHub Actions」を選びます。Settings → Actions → GeneralのWorkflow permissionsでワークフローのリポジトリ書き込みを許可します。
 3. Actionsの「Update public supply data and deploy Pages」→ Run workflow を実行します。完了後、Settings → Pagesに表示されたURLを開きます。
-4. 以降は毎日19:20（日本時間）に実行予定です。GitHub側の混雑で遅れることがあります。実行ログの赤表示は更新失敗も意味します。公表元が失敗した場合にも前回データと障害情報を配信します。公開リポジトリの無活動が続くとGitHubがスケジュールを停止する場合があります。
+4. 以降は毎日18:43から翌朝8:43（日本時間）まで2時間おきに実行予定です。GitHub側の混雑で数時間遅れたり、実行されない回があったりするため、回数を分けています。新しい公表がない回はサイトの確認時刻だけを更新し、コミットは原則1日1回にとどめます。実行ログの赤表示は更新失敗も意味します。公表元が失敗した場合にも前回データと障害情報を配信します。公開リポジトリの無活動が続くとGitHubがスケジュールを停止する場合があります。
 
 Sites版には同じ画面と初回データをWorkerに同梱します。公開時にBUCKETにR2を割り当て、更新分を永続保存します。POST /api/refresh（本文なし）は固定の厚労省URLから最新Excelを取得します。任意データの登録は受け付けません。保存はR2の条件付き書き込みで競合を防ぎ、取得成功直後30分間の重複点検は省略します。GET /data/index.json で結果を検証できます。自動実行の手順は OPERATIONS.md に収録しました。
 
