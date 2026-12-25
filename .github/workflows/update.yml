@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths: ['web/**', 'scripts/**', '.github/workflows/**']
   schedule:
-    - cron: '20 10 * * *'
+    # GitHub often starts scheduled runs hours late, and the report appears in the evening (JST).
+    # 18:43, 20:43, ... 08:43 JST.
+    - cron: '43 9-23/2 * * *'
 permissions:
   contents: write
   pages: write
@@ -30,9 +32,10 @@ jobs:
         run: |
           git config user.name "supply-data-updater"
           git config user.email "actions@users.noreply.github.com"
-          git add web/data
-          if ! git diff --cached --quiet; then
+          if python3 scripts/should_commit.py; then
+            git add web/data
             git commit -m "Refresh MHLW supply data"
+            git pull --rebase origin "${{ github.event.repository.default_branch }}"
             git push
           fi
       - uses: actions/configure-pages@v5
