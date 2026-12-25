@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-const {clean,fold,compact,terms,cat,jp,prepare,match,readRows,buildCross,comparable,periodOK}=Supply;
+const {clean,fold,compact,terms,finder,suggest,alternatives,cat,jp,prepare,match,readRows,buildCross,comparable,periodOK}=Supply;
 const icons={search:'<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 4.7 4.7"/>',book:'<path d="M4 4h7q2 0 2 2v14q-1.5-2-4-2H4zM13 6q0-2 2-2h5v14h-4q-2 0-3 2"/>',history:'<path d="M3 11a9 9 0 1 1 1.8 6M3 4v7h7m2-4v5l4 2"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.9 2.9 0 1 1 4.4 2.5Q12 12.5 12 14m0 3h.01"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>',grid:'<rect x="3.5" y="3.5" width="6" height="6" rx="1"/><rect x="14.5" y="3.5" width="6" height="6" rx="1"/><rect x="3.5" y="14.5" width="6" height="6" rx="1"/><rect x="14.5" y="14.5" width="6" height="6" rx="1"/>',normal:'<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5 5.5-6"/>',limited:'<path d="m10.5 4-8 14a1.5 1.5 0 0 0 1.3 2.3h16.4a1.5 1.5 0 0 0 1.3-2.3l-8-14a1.8 1.8 0 0 0-3 0Z"/><path d="M12 9v4m0 3h.01"/>',stopped:'<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',unknown:'<circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/>',columns:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/>',download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',upload:'<path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/>',down:'<path d="m6 9 6 6 6-6"/>',sort:'<path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/>',up:'<path d="m6 15 6-6 6 6"/>',left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',external:'<path d="M13 4h7v7m0-7L10 14m0-8H4v14h14v-6"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>'};
 const icon=name=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||"")+'</svg>';
 document.querySelectorAll("[data-icon]").forEach(n=>n.outerHTML=icon(n.dataset.icon));
@@ -58,9 +58,16 @@ function reindex(){
   const ids=ended.get(compact(r.name));if(ids?.size===1)S.past.add([...ids][0]);
  }
 }
+// Say when a filter, not the search word, is hiding products.
+function noResults(anyStatus,anyProduct,only){
+ if(only&&!S.master.length)return empty("採用薬が登録されていません","「採用薬マスター」でファイルを取り込んでください。");
+ if(anyStatus)return empty("「"+jp[S.status]+"」に該当する医薬品はありません","他の出荷対応には "+nfmt(anyStatus)+" 品目あります。")+'<div class="emptyaction"><button class="btn" data-status="all">すべての出荷対応を表示</button></div>';
+ if(anyProduct)return empty("採用薬の中には該当する医薬品がありません","採用薬以外を含めると "+nfmt(anyProduct)+" 品目あります。")+'<div class="emptyaction"><button class="btn" data-widen="1">採用薬以外も表示</button></div>';
+ return empty("該当する医薬品がありません","検索語を短くするか、別の名称で検索してください。");
+}
 function renderSearch(){
- const q=terms($("query").value),only=$("only").checked;
- const base=S.rows.filter(r=>(!only||S.adopted.has(r.yj))&&q.every(t=>r.text.includes(t)));
+ const found=finder($("query").value),only=$("only").checked;
+ const base=S.rows.filter(r=>(!only||S.adopted.has(r.yj))&&found(r.text));
  const counts={all:base.length,normal:0,limited:0,stopped:0,unknown:0};for(const r of base)counts[r.category]++;
  const cats=["all","normal","limited","stopped"];if(counts.unknown||S.status==="unknown")cats.push("unknown");
  $("cards").innerHTML=cats.map(c=>'<button class="metric '+c+'" aria-pressed="'+(S.status===c)+'" data-status="'+c+'"><span class="metriclabel"><span class="metricicon">'+icon(c==="all"?"grid":c)+'</span>'+jp[c]+'</span><b>'+nfmt(counts[c])+'<small>品目</small></b></button>').join("");
@@ -70,12 +77,12 @@ function renderSearch(){
  });
  $("resultCount").textContent=nfmt(S.results.length)+" 品目";
  const items=S.results.slice((S.page-1)*pageSize,S.page*pageSize);
- $("searchTable").innerHTML=items.length?'<table class="results"><thead><tr>'+S.cols.map(k=>'<th aria-sort="'+(k===S.sort?(S.dir===1?"ascending":"descending"):"none")+'"><button data-sort="'+k+'">'+esc(columnLabels[k])+icon(k===S.sort?(S.dir===1?"up":"down"):"sort")+'</button></th>').join("")+'</tr></thead><tbody>'+items.map(r=>'<tr>'+S.cols.map((k,i)=>'<td class="'+k+(!["name","response","maker","spec","ingredient"].includes(k)?" wide-mobile":"")+(k==="updated"?" num":"")+'">'+cell(r,k)+'</td>').join("")+'</tr>').join("")+'</tbody></table>':empty(only&&!S.master.length?"採用薬が登録されていません":"該当する医薬品がありません",only&&!S.master.length?"「採用薬マスター」でファイルを取り込んでください。":"検索語や出荷対応の条件を変更してください。");
+ $("searchTable").innerHTML=items.length?'<table class="results"><thead><tr>'+S.cols.map(k=>'<th aria-sort="'+(k===S.sort?(S.dir===1?"ascending":"descending"):"none")+'"><button data-sort="'+k+'">'+esc(columnLabels[k])+icon(k===S.sort?(S.dir===1?"up":"down"):"sort")+'</button></th>').join("")+'</tr></thead><tbody>'+items.map(r=>'<tr>'+S.cols.map((k,i)=>'<td class="'+k+(!["name","response","maker","spec","ingredient"].includes(k)?" wide-mobile":"")+(k==="updated"?" num":"")+'">'+cell(r,k)+'</td>').join("")+'</tr>').join("")+'</tbody></table>':noResults(base.length,only&&S.master.length?S.rows.filter(r=>found(r.text)).length:0,only);
  pagination("searchPage",S.page,S.results.length,"search");
 }
 function renderHistory(){
- const n=Number($("period").value),kind=$("changeKind").value,only=$("historyOnly").checked;
- S.history=S.events.filter(e=>periodOK(e.date,n)&&(kind===kinds[0]||e.kind===kind)&&(!only||S.past.has(e.id))).sort((a,b)=>Number(S.past.has(b.id))-Number(S.past.has(a.id))||b.date.localeCompare(a.date)||collator.compare(a.name,b.name));
+ const period=$("period").value,n=Number(period),kind=$("changeKind").value,only=$("historyOnly").checked;
+ S.history=S.events.filter(e=>(period==="latest"?e.date===S.meta.date:periodOK(e.date,n))&&(kind===kinds[0]||e.kind===kind)&&(!only||S.past.has(e.id))).sort((a,b)=>Number(S.past.has(b.id))-Number(S.past.has(a.id))||b.date.localeCompare(a.date)||collator.compare(a.name,b.name));
  $("histCount").textContent=nfmt(S.history.length)+" 件";
  $("historyTable").innerHTML=S.history.length?'<table class="history"><thead><tr><th>公表日</th><th>医薬品名</th><th>変更内容</th><th>前回</th><th>今回</th></tr></thead><tbody>'+S.history.slice((S.hpage-1)*pageSize,S.hpage*pageSize).map(e=>'<tr><td class="num">'+ymd(e.date)+'</td><td>'+(S.byId.has(e.id)?medButton(S.byId.get(e.id)):esc(clean(e.name)))+'<span class="sub">'+esc(e.maker)+'</span></td><td>'+esc(e.kind)+'</td><td>'+esc(val(e.before))+'</td><td>'+esc(val(e.after))+'</td></tr>').join("")+'</tbody></table>':empty("この期間・条件での変更はありません","比較の開始日 "+ymd(S.meta.since)+"。初回取得分は変更件数に含みません。");
  pagination("historyPage",S.hpage,S.history.length,"history");
@@ -87,7 +94,8 @@ function renderMaster(){
  $("masterDelete").disabled=!S.master.length&&!S.crossRows.length;
  $("masterFilters").innerHTML=[["all","すべて",list.length],["miss","未照合",bad]].map(([k,t,n])=>'<button data-mscope="'+k+'" class="'+(k===S.mscope?"selected":"")+'">'+t+' '+nfmt(n)+'</button>').join("");
  const shown=list.filter(m=>S.mscope==="all"||!m.id);
- $("masterTable").innerHTML=shown.length?'<table class="mastertbl"><thead><tr><th>取り込み名・コード</th><th>照合品目</th><th>照合方法</th><th>操作</th></tr></thead><tbody>'+shown.slice((S.mpage-1)*pageSize,S.mpage*pageSize).map(m=>'<tr><td>'+esc(m.row.name||"名称なし")+'<span class="sub">'+esc([m.row.yj,m.row.hot,m.row.jan,m.row.gs1].filter(Boolean).join(" / "))+'</span></td><td>'+(m.id?medButton(S.byId.get(m.id)):"未照合")+'</td><td>'+esc(m.why)+'</td><td><button class="btn" data-edit="'+m.i+'">照合修正</button></td></tr>').join("")+'</tbody></table>':empty(S.master.length?"未照合の品目はありません":"採用薬が登録されていません","テンプレートに販売名またはコードを入力して取り込めます。");
+ S.mpage=Math.min(S.mpage,Math.max(1,Math.ceil(shown.length/pageSize)));
+ $("masterTable").innerHTML=shown.length?'<table class="mastertbl"><thead><tr><th>取り込み名・コード</th><th>照合品目</th><th>出荷対応</th><th>照合方法</th><th>操作</th></tr></thead><tbody>'+shown.slice((S.mpage-1)*pageSize,S.mpage*pageSize).map(m=>'<tr><td>'+esc(m.row.name||"名称なし")+'<span class="sub">'+esc([m.row.yj,m.row.hot,m.row.jan,m.row.gs1].filter(Boolean).join(" / "))+'</span></td><td>'+(m.id?medButton(S.byId.get(m.id)):"未照合")+'</td><td>'+(m.id?tag(S.byId.get(m.id).category,S.byId.get(m.id).response):"－")+'</td><td>'+esc(m.why)+'</td><td><button class="btn" data-edit="'+m.i+'">照合修正</button></td></tr>').join("")+'</tbody></table>':empty(S.master.length?"未照合の品目はありません":"採用薬が登録されていません","テンプレートに販売名またはコードを入力して取り込めます。");
  pagination("masterPage",S.mpage,shown.length,"master");
 }
 function render(){
@@ -114,8 +122,10 @@ function manufacturerNotice(r){
 }
 function detail(id){
  const r=S.byId.get(id);if(!r)return;
- const key=comparable(r);const alts=key?S.rows.filter(p=>p.yj!==id&&p.maker!==r.maker&&comparable(p)===key).sort((a,b)=>Number(b.category==="normal")-Number(a.category==="normal")||collator.compare(a.name,b.name)):[];
- dialog(clean(r.name),tag(r.category,r.response)+' <span class="smallnote">'+esc(r.response)+'</span><dl>'+["ingredient","spec","form","route","maker","yj","volume","reason","outlook","timing","responseDate","otherDate"].map(k=>'<dt>'+esc(columnLabels[k])+'</dt><dd>'+esc(getValue(r,k))+'</dd>').join("")+'</dl>'+manufacturerNotice(r)+'<h3>同一成分・同一規格・同一剤形の他社製剤</h3><p class="warn">成分・規格単位・薬剤区分・YJ先頭9桁と、販売名に明記された剤形が一致する候補です。変更にあたっては、適応・用法、製剤特性、院内の採用・処方ルールを個別に確認してください。</p>'+(alts.length?alts.map(p=>'<div class="compare"><div>'+medButton(p)+'<span class="sub">'+esc(p.maker)+' · '+esc(val(p.spec))+' · '+esc(val(p.form))+'</span></div>'+tag(p.category,p.response)+'</div>').join(""):empty(key?"一致する他社製剤はありません":"剤形等の情報が不足し、厳密な比較ができません"))+'<button class="btn" id="ingredientSearch">'+icon("search")+'同一成分を広く検索</button>');
+ const key=comparable(r),{strict,related}=alternatives(S.rows,r);
+ for(const list of [strict,related])list.sort((a,b)=>Number(b.category==="normal")-Number(a.category==="normal")||collator.compare(a.name,b.name));
+ const compare=list=>list.map(p=>'<div class="compare"><div>'+medButton(p)+'<span class="sub">'+esc(p.maker)+' · '+esc(val(p.spec))+' · '+esc(val(p.form))+'</span></div>'+tag(p.category,p.response)+'</div>').join("");
+ dialog(clean(r.name),tag(r.category,r.response)+' <span class="smallnote">'+esc(r.response)+'</span><dl>'+["ingredient","spec","form","route","maker","yj","volume","reason","outlook","timing","responseDate","otherDate"].map(k=>'<dt>'+esc(columnLabels[k])+'</dt><dd>'+esc(getValue(r,k))+'</dd>').join("")+'</dl>'+manufacturerNotice(r)+'<h3>同一成分・同一規格・同一剤形の他社製剤</h3><p class="warn">成分・規格単位・薬剤区分・YJ先頭9桁と、販売名に明記された剤形が一致する候補です。変更にあたっては、適応・用法、製剤特性、院内の採用・処方ルールを個別に確認してください。</p>'+(strict.length?compare(strict):empty(key?"一致する他社製剤はありません":"剤形等の情報が不足し、厳密な比較ができません"))+(related.length?'<h3>表記の確認が必要な他社製剤</h3><p class="warn">YJ先頭9桁は同じですが、成分名・規格・剤形などの表記が異なるか、販売名から剤形を判別できない候補です。徐放性の違いなどを含むことがあります。</p>'+compare(related):"")+'<button class="btn" id="ingredientSearch">'+icon("search")+'同一成分を広く検索</button>');
  $("ingredientSearch").onclick=()=>{$("dialog").close();$("query").value=clean(r.ingredient);$("only").checked=false;S.page=1;S.status="all";tab("search")};
 }
 function help(){
@@ -155,10 +165,12 @@ function edit(i){
  const r=S.master[i];dialog("採用薬の照合修正",'<p>'+esc(r.name||r.yj||r.hot||r.jan||r.gs1)+'</p><p>販売名・成分名・YJコードで検索し、指定する品目を選んでください。</p><input id="matchquery" type="text" aria-label="照合候補を検索"><div id="matchoptions"></div>'+(r.manual?'<button class="btn" id="unfix">手動指定を取り消す</button>':""));
  const field=$("matchquery");field.value=r.name||r.yj||"";
  function candidates(){
-  const t=terms(field.value);const list=t.length?S.rows.filter(x=>t.every(v=>x.text.includes(v))).slice(0,30):[];
-  $("matchoptions").innerHTML=list.map(p=>'<button class="choice" data-pick="'+esc(p.yj)+'">'+esc(clean(p.name))+' <span class="sub">'+esc([p.yj,clean(p.spec),p.maker].join(" ／ "))+'</span></button>').join("")||empty("候補を検索してください");
+  const {list,loose}=suggest(S.rows,field.value);
+  const note=loose?"入力した名称と完全には一致しない、近い候補です。":"";
+  const more=list.length>30?nfmt(list.length)+" 件中、先頭30件を表示しています。":"";
+  $("matchoptions").innerHTML=(note||more?'<p class="smallnote">'+note+more+'</p>':"")+list.slice(0,30).map(p=>'<button class="choice" data-pick="'+esc(p.yj)+'">'+esc(clean(p.name))+' <span class="sub">'+esc([p.yj,clean(p.spec),p.maker].join(" ／ "))+'</span></button>').join("")||(terms(field.value).length?empty("候補が見つかりません","販売名の一部や成分名に変えて検索してください。"):empty("候補を検索してください"));
  }
- async function fix(id){const next=S.master.map((x,j)=>j===i?{...x,manual:id}:x);try{await storage("master",next);S.master=next;reindex();S.mpage=1;render();$("dialog").close();notify("照合を更新しました")}catch{notify("端末に保存できませんでした")}}
+ async function fix(id){const next=S.master.map((x,j)=>j===i?{...x,manual:id}:x);try{await storage("master",next);S.master=next;reindex();render();$("dialog").close();notify("照合を更新しました")}catch{notify("端末に保存できませんでした")}}
  field.oninput=candidates;$("matchoptions").onclick=e=>{const b=e.target.closest("[data-pick]");if(b)fix(b.dataset.pick)};if($("unfix"))$("unfix").onclick=()=>fix("");candidates();
 }
 function columns(){
@@ -281,6 +293,7 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;const a=b.dataset;
  if(a.tab)tab(a.tab);
  if(a.status){S.status=a.status;resetSearch()}
+ if(a.widen){$("only").checked=false;resetSearch()}
  if(a.query){$("query").value=a.query;S.status="all";resetSearch();$("query").focus()}
  if(a.sort){S.dir=a.sort===S.sort?-S.dir:1;S.sort=a.sort;resetSearch()}
  if(a.drug)detail(a.drug);
@@ -293,7 +306,7 @@ document.addEventListener("keydown",e=>{if(e.key==="/"&&!e.ctrlKey&&!e.metaKey&&
 window.addEventListener("hashchange",()=>tab(location.hash.slice(1),false));
 async function getJSON(path){const r=await fetch(path,{cache:"no-cache"});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}
 function showMeta(meta){
- $("asof").textContent=ymd(meta.date);const fmt=s=>s?new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",dateStyle:"short",timeStyle:"short"}).format(new Date(s)):"未取得";
+ $("asof").textContent=ymd(meta.date);$("period").options[0].textContent="最新の公表分（"+ymd(meta.date).slice(5)+"）";const fmt=s=>s?new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",dateStyle:"short",timeStyle:"short"}).format(new Date(s)):"未取得";
  $("updated").textContent="最終取得成功　"+fmt(meta.success)+" JST";
  let msg=meta.error?"更新失敗。前回成功時のデータを表示しています。最終確認 "+fmt(meta.checked)+"。 "+meta.error:"";
  if(!msg&&Date.now()-Date.parse(meta.checked)>48*3600000)msg="最終確認から48時間以上経過しています。公表元で最新状況を確認してください。";

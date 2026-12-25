@@ -20,3 +20,4 @@
  .results tr:has(.inline-notice) .name .sub{grid-column:1/-1}
  .results .inline-notice{grid-column:1/-1;margin:.15rem 0;max-width:none}
 }
+.emptyaction{text-align:center;margin-top:-24px;padding-bottom:32px}

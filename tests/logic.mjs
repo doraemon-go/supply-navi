@@ -4,16 +4,35 @@ import vm from "node:vm";
 import {discover,changes,parseWorkbook} from "../worker/ingest.js";
 const root=new URL("../",import.meta.url),read=k=>fs.readFileSync(new URL(k,root));
 vm.runInThisContext(read("web/core.js").toString());
-const {prepare,readRows,buildCross,match,fold,terms,periodOK,comparable}=globalThis.Supply;
+const {prepare,readRows,buildCross,match,fold,finder,suggest,alternatives,periodOK,comparable}=globalThis.Supply;
 const meta=JSON.parse(read("web/data/index.json")),data=JSON.parse(read("web/data/"+meta.file));
 const {rows,byId,byName}=prepare(data);
-const search=q=>rows.filter(r=>terms(q).every(t=>r.text.includes(t)));
+const search=q=>{const ok=finder(q);return rows.filter(r=>ok(r.text))};
 if(meta.date==="2026-11-26"){
  assert.equal(rows.length,16430);assert.equal(search("どぶとれ").length,3);
  assert.equal(search("ﾄﾞﾌﾞﾄﾚ 共和 ６００").length,1);
  assert.equal(search("どぶとれ").every(r=>r.category==="stopped"&&r.volume.includes("出荷停止")),true);
 }
 assert.equal(fold("ｱﾑﾛｼﾞﾋﾟﾝ"),fold("あむろじぴん"));
+const fixture=prepare({fields:["yj","name","ingredient","spec","maker","route","response"],rows:[
+ ["1141007F3023","カロナール錠５００","アセトアミノフェン","５００ｍｇ１錠","あゆみ製薬","1：内用薬","①通常出荷"],
+ ["2171022F1010","アムロジピン錠２．５ｍｇ「Ａ」","アムロジピン","２．５ｍｇ１錠","Ａ社","1：内用薬","①通常出荷"],
+ ["2171022F3010","アムロジピン錠５ｍｇ「Ａ」","アムロジピン","５ｍｇ１錠","Ａ社","1：内用薬","①通常出荷"],
+ ["3999423A1010","試験静注５ｍｇ「Ａ」","試験成分","５ｍｇ１瓶","Ａ社","3：注射薬","⑤供給停止"],
+ ["3999423A1029","試験静注５ｍｇ「Ｂ」","試験成分","５ｍｇ１瓶","Ｂ社","3：注射薬","①通常出荷"],
+ ["3999423A2017","試験静注３，０００単位「Ｂ」","試験成分","３，０００単位１瓶","Ｂ社","3：注射薬","①通常出荷"]]});
+const names=q=>{const ok=finder(q);return fixture.rows.filter(r=>ok(r.text)).map(r=>r.yj)};
+for(const q of ["カロナール500","カロナール錠500mg","かろなーる５００","カロナ-ル 500","カロナール、500"])assert.deepEqual(names(q),["1141007F3023"],q);
+assert.deepEqual(names("アムロジピン5mg"),["2171022F3010"]);assert.deepEqual(names("アムロジピン 5mg"),["2171022F3010"]);
+assert.deepEqual(names("アムロジピン2.5mg"),["2171022F1010"]);assert.deepEqual(names("試験3000単位"),["3999423A2017"]);
+assert.deepEqual(names("1141007f3023"),["1141007F3023"]);assert.equal(names("").length,6);
+const near=suggest(fixture.rows,"カロナール錠500mg「別会社」");assert.equal(near.loose,true);assert.equal(near.list[0].yj,"1141007F3023");
+assert.equal(suggest(fixture.rows,"架空のテスト品").list.length,0);
+const alt=alternatives(fixture.rows,fixture.byId.get("3999423A1010"));
+assert.deepEqual([alt.strict.length,alt.related.map(r=>r.yj)],[0,["3999423A1029"]]);
+const twoNames=readRows([["医薬品名","販売名","YJコード"],["カロナール錠５００","カロナール錠500",""],["院内略称","カロナール錠500",""],["院内略称","カロナール錠500","2171022F3010"]]);
+assert.deepEqual(twoNames.map(r=>match(r,fixture.byId,fixture.byName,new Map()).id),["1141007F3023","1141007F3023",""]);
+assert.equal(readRows([["薬剤名称"],["カロナール錠500"]])[0].name,"カロナール錠500");
 assert.equal(periodOK("2026-11-21",7,"2026-11-27"),true);assert.equal(periodOK("2026-11-20",7,"2026-11-27"),false);
 const ctx=vm.createContext({});vm.runInContext(read("web/vendor/xlsx.full.min.js").toString(),ctx);
 const xlsx=ctx.XLSX;const sample=xlsx.read(read("web/templates/sample.xlsx").toString("base64"),{type:"base64"});
